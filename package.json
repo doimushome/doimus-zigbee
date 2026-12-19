@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "zigbee-herdsman": "^11.4.1",
-    "zigbee-herdsman-converters": "^26.123.0"
+    "zigbee-herdsman-converters": "^26.143.0"
   },
   "scripts": {
     "test": "node --test test/*.test.js"
