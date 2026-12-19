@@ -1,0 +1,87 @@
+{
+  "schema": {
+    "port": {
+      "type": "string",
+      "title": "Serial Port",
+      "advanced": true,
+      "description": "USB stick port (e.g. /dev/ttyACM0); required."
+    },
+    "channel": {
+      "type": "integer",
+      "title": "Channel",
+      "default": 11,
+      "advanced": true,
+      "description": "ZigBee channel (11-25)."
+    },
+    "adapter": {
+      "type": "string",
+      "title": "Adapter Type",
+      "default": "zstack",
+      "advanced": true,
+      "description": "ZigBee adapter firmware type."
+    },
+    "panId": {
+      "type": "integer",
+      "title": "PAN ID",
+      "advanced": true,
+      "description": "ZigBee PAN ID (1-65534); leave empty for random."
+    },
+    "database": {
+      "type": "string",
+      "title": "Database Path",
+      "advanced": true,
+      "description": "Path to the ZigBee network database (default ~/.doimus/zigbee.db)."
+    },
+    "routerPollingInterval": {
+      "type": "integer",
+      "title": "Router Polling Interval (seconds)",
+      "default": 60,
+      "minimum": 10,
+      "maximum": 300,
+      "advanced": true,
+      "description": "How often to poll router devices to stop them sleeping."
+    },
+    "disableRouterPolling": {
+      "type": "boolean",
+      "title": "Disable Router Polling",
+      "default": false,
+      "advanced": true,
+      "description": "Turn off polling for router devices."
+    },
+    "hideDeviceIds": {
+      "type": "array",
+      "title": "Hidden Device IDs",
+      "advanced": true,
+      "items": { "type": "string", "title": "Device ID" }
+    },
+    "autoPairDuration": {
+      "type": "integer",
+      "title": "Auto Pairing Duration (seconds)",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 600,
+      "advanced": true,
+      "description": "How long to enable pairing mode on startup (0 disables)."
+    },
+    "customDeviceSettings": {
+      "type": "array",
+      "title": "Custom Device Names",
+      "advanced": true,
+      "items": {
+        "type": "object",
+        "properties": {
+          "ieeeAddr": {
+            "type": "string",
+            "title": "IEEE Address",
+            "description": "Device IEEE address (e.g. 0x00158d0001a2b3c4)"
+          },
+          "friendlyName": {
+            "type": "string",
+            "title": "Friendly Name",
+            "description": "Custom display name for this device"
+          }
+        }
+      }
+    }
+  }
+}
