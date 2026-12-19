@@ -134,7 +134,6 @@ function stub(name, exports) {
 }
 
 stub("zigbee-herdsman", { Controller: FakeController });
-stub("serialport", { SerialPort: { list: async () => [] } });
 stub("zigbee-herdsman-converters", {
   findByDevice: async (device) => {
     switch (device.ieeeAddr) {
