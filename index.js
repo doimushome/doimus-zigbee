@@ -129,7 +129,7 @@ function mapExposesToCapabilities(exposes) {
       const m = EXPOSE_CAPS_MAP[name];
       caps.push(...m.caps);
       Object.assign(state, m.state);
-    } else if (name === "light") {
+    } else if (name === "light" || name === "switch") {
       caps.push("on");
       state.on = false;
       for (const f of exp.features || []) {
@@ -141,15 +141,6 @@ function mapExposesToCapabilities(exposes) {
         } else if (fm.caps) {
           caps.push(...fm.caps);
           Object.assign(state, fm.state);
-        }
-      }
-    } else if (name === "switch") {
-      caps.push("on");
-      state.on = false;
-      for (const f of exp.features || []) {
-        if (f.name === "brightness") {
-          caps.push("brightness");
-          state.brightness = 100;
         }
       }
     } else if (name === "binary") {
@@ -174,8 +165,7 @@ function mapExposesToCapabilities(exposes) {
 
   // Deduplicate
   const uniqueCaps = [...new Set(caps)];
-  const uniqueState = {};
-  for (const c of uniqueCaps) uniqueState[c] = state[c];
+  const uniqueState = Object.fromEntries(uniqueCaps.map((c) => [c, state[c]]));
   return { caps: uniqueCaps, state: uniqueState };
 }
 
@@ -198,33 +188,32 @@ function exposeValues(values) {
   return [];
 }
 
+// Depth-first over exposes and their nested features.
+function visitExposes(list, visit) {
+  for (const exp of list || []) {
+    visit(exp);
+    if (Array.isArray(exp.features)) visitExposes(exp.features, visit);
+  }
+}
+
 function climateModeValues(exposes) {
   const found = new Set();
-  const visit = (list) => {
-    for (const exp of list || []) {
-      if (CLIMATE_MODE_PROPS.has(exp.name) || CLIMATE_MODE_PROPS.has(exp.property)) {
-        for (const value of exposeValues(exp.values)) {
-          if (typeof value === "string") found.add(value.toLowerCase());
-        }
-      }
-      if (Array.isArray(exp.features)) visit(exp.features);
+  visitExposes(exposes, (exp) => {
+    if (!CLIMATE_MODE_PROPS.has(exp.name) && !CLIMATE_MODE_PROPS.has(exp.property)) return;
+    for (const value of exposeValues(exp.values)) {
+      if (typeof value === "string") found.add(value.toLowerCase());
     }
-  };
-  visit(exposes);
+  });
   return found;
 }
 
 function hasCoolingExpose(exposes) {
   let found = false;
-  const visit = (list) => {
-    for (const exp of list || []) {
-      if (COOLING_EXPOSE_PROPS.has(exp.name) || COOLING_EXPOSE_PROPS.has(exp.property)) {
-        found = true;
-      }
-      if (Array.isArray(exp.features)) visit(exp.features);
+  visitExposes(exposes, (exp) => {
+    if (COOLING_EXPOSE_PROPS.has(exp.name) || COOLING_EXPOSE_PROPS.has(exp.property)) {
+      found = true;
     }
-  };
-  visit(exposes);
+  });
   return found;
 }
 
@@ -317,7 +306,7 @@ async function startController(cfg, api) {
   });
 
   controller.on("message", async (data) => {
-    const { device, type: msgType, cluster, data: msgData } = data;
+    const { device, type: msgType, cluster } = data;
     if (!device || msgType !== "attributeReport" || !cluster) return;
 
     const did = makeDeviceId(device.ieeeAddr);
@@ -412,7 +401,6 @@ async function initDevice(device, cfg, api) {
   if (cfg.hideDeviceIds?.includes(did)) return;
 
   const devInfo = {
-    ieeeAddr: device.ieeeAddr,
     device,
     definition,
     friendlyName,
@@ -643,62 +631,32 @@ function xyToHsb(x, y) {
 
 // ── Command handler ───────────────────────────────────────────────
 
-// Data-driven command→zigbee mapping (used by handleCommand)
+// Data-driven command→zigbee mapping (used by handleCommand): a capability key
+// maps to the zigbee state that writing it means.
 const COMMAND_MAP = {
-  on: {
-    toZigbee: (value) => ({ state: value ? "ON" : "OFF" }),
-    update: (value) => ({ on: value }),
+  on: (value) => ({ state: value ? "ON" : "OFF" }),
+  brightness: (value) => ({ brightness: Math.round(Number(value) * 2.55) }),
+  color_temp: (value) => ({
+    color_temp: value == null || value <= 0 ? 370 : Math.round(1000000 / value),
+  }),
+  hue: (value) => ({ color: { hue: value } }),
+  saturation: (value) => ({ color: { s: value } }),
+  locked: (value) => ({ state: value ? "LOCK" : "UNLOCK" }),
+  target_temp: (value) => ({ current_heating_setpoint: value }),
+  heating_mode: (value) => {
+    const modeMap = { 0: "off", 1: "heat", 2: "cool", 3: "auto" };
+    return { system_mode: modeMap[value] || "off" };
   },
-  brightness: {
-    toZigbee: (value) => ({ brightness: Math.round(Number(value) * 2.55) }),
-    update: (value) => ({ brightness: value }),
-  },
-  color_temp: {
-    toZigbee: (value) => ({
-      color_temp:
-        value == null || value <= 0 ? 370 : Math.round(1000000 / value),
-    }),
-    update: (value) => ({ color_temp: value }),
-  },
-  hue: {
-    toZigbee: (value) => ({ color: { hue: value } }),
-    update: (value) => ({ hue: value }),
-  },
-  saturation: {
-    toZigbee: (value) => ({ color: { s: value } }),
-    update: (value) => ({ saturation: value }),
-  },
-  locked: {
-    toZigbee: (value) => ({ state: value ? "LOCK" : "UNLOCK" }),
-    update: (value) => ({ locked: value }),
-  },
-  target_temp: {
-    toZigbee: (value) => ({ current_heating_setpoint: value }),
-    update: (value) => ({ target_temp: value }),
-  },
-  heating_mode: {
-    toZigbee: (value) => {
-      const modeMap = { 0: "off", 1: "heat", 2: "cool", 3: "auto" };
-      return { system_mode: modeMap[value] || "off" };
-    },
-    update: (value) => ({ heating_mode: value }),
-  },
-  position: {
-    toZigbee: (value) => ({ position: value }),
-    update: (value) => ({ position: value }),
-  },
-  rotation_speed: {
-    toZigbee: (value) => {
-      const speed = Number(value);
-      let fanMode;
-      if (speed === 0) fanMode = "off";
-      else if (speed <= 33) fanMode = "low";
-      else if (speed <= 66) fanMode = "medium";
-      else if (speed <= 99) fanMode = "high";
-      else fanMode = "on";
-      return { fan_mode: fanMode };
-    },
-    update: (value) => ({ rotation_speed: value }),
+  position: (value) => ({ position: value }),
+  rotation_speed: (value) => {
+    const speed = Number(value);
+    let fanMode;
+    if (speed === 0) fanMode = "off";
+    else if (speed <= 33) fanMode = "low";
+    else if (speed <= 66) fanMode = "medium";
+    else if (speed <= 99) fanMode = "high";
+    else fanMode = "on";
+    return { fan_mode: fanMode };
   },
 };
 
@@ -709,12 +667,13 @@ async function handleCommand(did, key, value, api) {
   const { device, definition } = devInfo;
   if (!device || !definition) return;
 
-  const cmd = COMMAND_MAP[key];
-  if (!cmd) return;
+  const toZigbee = COMMAND_MAP[key];
+  if (!toZigbee) return;
 
   try {
-    await writeZigbee(device, definition, cmd.toZigbee(value));
-    api.updateDeviceState(did, cmd.update(value));
+    await writeZigbee(device, definition, toZigbee(value));
+    // The user acted, so the new value is always published as given.
+    api.updateDeviceState(did, { [key]: value });
   } catch (e) {
     log("error", `Command failed ${did}/${key}: ${e.message}`);
   }
@@ -807,9 +766,7 @@ const BATTERY_ONLY_CAPS = new Set([
  */
 function isBatteryPoweredDevice(caps) {
   const readable = caps.filter((c) => POLL_READ_EXTRAS[c] ?? CAP_KEY[c]);
-  if (readable.length === 0) return false;
-  if (readable.some((c) => !BATTERY_ONLY_CAPS.has(c))) return false;
-  return true;
+  return readable.length > 0 && readable.every((c) => BATTERY_ONLY_CAPS.has(c));
 }
 
 function readKeysFor(caps) {
