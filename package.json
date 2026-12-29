@@ -1,6 +1,6 @@
 {
   "name": "doimus-zigbee",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Doimus native plugin for ZigBee devices via zigbee-herdsman",
   "license": "Apache-2.0",
   "author": "Matteo Crippa",
