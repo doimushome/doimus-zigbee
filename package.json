@@ -9,7 +9,7 @@
     "type": "native"
   },
   "dependencies": {
-    "zigbee-herdsman": "^11.4.1",
+    "zigbee-herdsman": "^11.4.2",
     "zigbee-herdsman-converters": "^26.143.0"
   },
   "scripts": {
